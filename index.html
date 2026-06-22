@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word Blitz</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2e3244;
+      --text: #e8eaf0;
+      --muted: #6b7280;
+      --accent: #6c63ff;
+      --accent-glow: rgba(108, 99, 255, 0.3);
+      --green: #34d399;
+      --red: #f87171;
+      --amber: #fbbf24;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 0.25rem;
+      background: linear-gradient(135deg, #6c63ff, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .tagline {
+      color: var(--muted);
+      font-size: 0.875rem;
+      margin-bottom: 2rem;
+    }
+
+    /* HUD */
+    .hud {
+      display: flex;
+      gap: 2rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    .hud span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .hud strong { font-size: 1.5rem; font-weight: 700; color: var(--text); line-height: 1; }
+    #timer-val { color: var(--amber); }
+    #lives-val { color: var(--red); }
+    #score-val { color: var(--green); }
+
+    /* Word track */
+    .track-wrapper {
+      width: min(580px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      height: 220px;
+      position: relative;
+    }
+
+    .track {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      padding: 12px 16px;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .word-pill {
+      display: inline-flex;
+      align-items: center;
+      background: var(--border);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 1.05rem;
+      font-weight: 500;
+      width: fit-content;
+      transition: background 0.15s, transform 0.1s;
+      animation: slide-in 0.25s ease;
+    }
+    .word-pill.active {
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+    .word-pill.typed {
+      background: var(--green);
+      color: #0f1117;
+    }
+    .word-pill.missed {
+      background: var(--red);
+      color: #0f1117;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .word-pill .progress {
+      color: rgba(255,255,255,0.55);
+      margin-right: 2px;
+    }
+
+    @keyframes slide-in {
+      from { opacity: 0; transform: translateX(-12px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    /* Input area */
+    .input-row {
+      margin-top: 1rem;
+      display: flex;
+      gap: 8px;
+      width: min(580px, 100%);
+    }
+
+    #word-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 1.1rem;
+      padding: 0.65rem 1rem;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    #word-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+    #word-input.shake {
+      animation: shake 0.3s;
+      border-color: var(--red);
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25%      { transform: translateX(-6px); }
+      75%      { transform: translateX(6px); }
+    }
+    #word-input:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Screens */
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 17, 23, 0.92);
+      backdrop-filter: blur(6px);
+      gap: 1rem;
+      z-index: 10;
+    }
+    .screen h2 { font-size: 1.75rem; font-weight: 700; }
+    .screen p  { color: var(--muted); font-size: 0.9rem; text-align: center; max-width: 320px; }
+
+    .big-score {
+      font-size: 4rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .stat-row {
+      display: flex;
+      gap: 2rem;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    .stat-row span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .stat-row strong { font-size: 1.2rem; font-weight: 600; color: var(--text); }
+
+    button.cta {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 0.7rem 2rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button.cta:hover  { opacity: 0.88; }
+    button.cta:active { transform: scale(0.97); }
+
+    .hearts { font-size: 1.4rem; letter-spacing: 2px; }
+
+    /* Combo flash */
+    .combo-flash {
+      position: fixed;
+      top: 20%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 1.1rem;
+      padding: 6px 18px;
+      border-radius: 999px;
+      pointer-events: none;
+      animation: flash-up 0.8s forwards;
+      z-index: 20;
+    }
+    @keyframes flash-up {
+      0%   { opacity: 1; transform: translateX(-50%) translateY(0); }
+      70%  { opacity: 1; }
+      100% { opacity: 0; transform: translateX(-50%) translateY(-28px); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Start screen -->
+<div class="screen" id="start-screen">
+  <h2>⚡ Word Blitz</h2>
+  <p>Words appear one by one. Type each word and hit <strong>Space</strong> or <strong>Enter</strong> to score. Miss 3 and you're out. You have 60 seconds.</p>
+  <div class="hearts">❤️ ❤️ ❤️</div>
+  <button class="cta" id="start-btn">Start game</button>
+</div>
+
+<!-- Game over screen -->
+<div class="screen" id="gameover-screen" style="display:none;">
+  <h2 id="go-title">Time's up!</h2>
+  <div class="big-score" id="go-score">0</div>
+  <p style="color:var(--text);font-size:1rem;">points</p>
+  <div class="stat-row">
+    <span><strong id="go-typed">0</strong>typed</span>
+    <span><strong id="go-missed">0</strong>missed</span>
+    <span><strong id="go-wpm">0</strong>WPM</span>
+  </div>
+  <button class="cta" id="restart-btn">Play again</button>
+</div>
+
+<!-- Game UI -->
+<h1>Word Blitz</h1>
+<p class="tagline">Type the words before they pile up</p>
+
+<div class="hud">
+  <span><strong id="timer-val">60</strong>sec</span>
+  <span><strong id="score-val">0</strong>score</span>
+  <span><strong id="lives-val">❤️❤️❤️</strong>lives</span>
+</div>
+
+<div class="track-wrapper">
+  <div class="track" id="track"></div>
+</div>
+
+<div class="input-row">
+  <input id="word-input" type="text" placeholder="Type here…" autocomplete="off" autocorrect="off" spellcheck="false" disabled />
+</div>
+
+<script>
+const WORDS = [
+  'apple','brave','cloud','dance','earth','flame','grace','heart','ivory','jewel',
+  'knife','lemon','magic','night','ocean','piano','quest','river','storm','tiger',
+  'ultra','vivid','water','xenon','yacht','zebra','bloom','chess','drift','eager',
+  'frost','glide','haven','input','joust','karma','light','music','noble','orbit',
+  'plush','quake','realm','sharp','theme','unity','valor','windy','xerox','young',
+  'zonal','blaze','crisp','depot','elbow','flint','groan','humid','index','judge',
+  'knack','lunar','maple','nerve','onion','prowl','query','ridge','scout','torch',
+  'umbra','visor','whale','xeric','yield','zesty','abort','bench','crane','drive',
+  'endow','favor','gloom','haste','irony','jelly','kiosk','lodge','mount','nudge',
+  'optic','pixel','quirk','rainy','shrub','trend','upset','vinyl','waltz','extra',
+];
+
+const MAX_LIVES = 3;
+const GAME_DURATION = 60;
+const MAX_VISIBLE = 5;
+const SPAWN_INTERVAL_START = 2200;
+const SPAWN_INTERVAL_MIN   = 900;
+
+let score, lives, timeLeft, typed, missed, combo;
+let spawnTimer, countdownTimer, currentWord, wordQueue, activePills;
+let gameRunning = false;
+
+const track       = document.getElementById('track');
+const input       = document.getElementById('word-input');
+const timerEl     = document.getElementById('timer-val');
+const scoreEl     = document.getElementById('score-val');
+const livesEl     = document.getElementById('lives-val');
+const startScreen = document.getElementById('start-screen');
+const goScreen    = document.getElementById('gameover-screen');
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startGame() {
+  score = 0; lives = MAX_LIVES; timeLeft = GAME_DURATION;
+  typed = 0; missed = 0; combo = 0;
+  wordQueue = shuffle(WORDS);
+  activePills = [];
+  currentWord = null;
+  gameRunning = true;
+
+  track.innerHTML = '';
+  input.value = '';
+  input.disabled = false;
+  input.focus();
+
+  updateHUD();
+  startScreen.style.display = 'none';
+  goScreen.style.display = 'none';
+
+  spawnWord();
+  scheduleNextSpawn();
+
+  countdownTimer = setInterval(() => {
+    timeLeft--;
+    timerEl.textContent = timeLeft;
+    if (timeLeft <= 10) timerEl.style.color = 'var(--red)';
+    if (timeLeft <= 0) endGame('time');
+  }, 1000);
+}
+
+function spawnInterval() {
+  const progress = 1 - (timeLeft / GAME_DURATION);
+  return Math.max(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_START - progress * 1400);
+}
+
+function scheduleNextSpawn() {
+  spawnTimer = setTimeout(() => {
+    if (!gameRunning) return;
+    if (activePills.length < MAX_VISIBLE) spawnWord();
+    else missWord(null);
+    scheduleNextSpawn();
+  }, spawnInterval());
+}
+
+function spawnWord() {
+  if (wordQueue.length === 0) wordQueue = shuffle(WORDS);
+  const word = wordQueue.pop();
+
+  const pill = document.createElement('div');
+  pill.className = 'word-pill';
+  pill.dataset.word = word;
+  pill.innerHTML = `<span class="progress"></span>${word}`;
+  track.appendChild(pill);
+  activePills.push(pill);
+
+  if (!currentWord) setActive(pill);
+
+  // auto-remove if too many pile up
+  if (activePills.length > MAX_VISIBLE) {
+    missWord(activePills[0]);
+  }
+}
+
+function setActive(pill) {
+  activePills.forEach(p => p.classList.remove('active'));
+  currentWord = pill;
+  if (pill) pill.classList.add('active');
+}
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  livesEl.textContent = '❤️'.repeat(lives) + '🖤'.repeat(MAX_LIVES - lives);
+}
+
+function flashCombo(n) {
+  const el = document.createElement('div');
+  el.className = 'combo-flash';
+  el.textContent = n >= 10 ? `🔥 ${n}x COMBO!` : `${n}x combo!`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 900);
+}
+
+function scoreWord(pill) {
+  const len = pill.dataset.word.length;
+  const pts = len + (combo >= 3 ? Math.floor(combo / 3) * 2 : 0);
+  score += pts;
+  combo++;
+  typed++;
+  if (combo >= 3) flashCombo(combo);
+
+  pill.classList.remove('active');
+  pill.classList.add('typed');
+  const idx = activePills.indexOf(pill);
+  if (idx !== -1) activePills.splice(idx, 1);
+
+  setTimeout(() => pill.remove(), 350);
+  updateHUD();
+
+  // promote next
+  if (activePills.length > 0) setActive(activePills[0]);
+  else currentWord = null;
+}
+
+function missWord(pill) {
+  combo = 0;
+  lives--;
+  missed++;
+  updateHUD();
+
+  if (pill) {
+    const idx = activePills.indexOf(pill);
+    if (idx !== -1) activePills.splice(idx, 1);
+    pill.classList.remove('active');
+    pill.classList.add('missed');
+    setTimeout(() => pill.remove(), 450);
+    if (activePills.length > 0) setActive(activePills[0]);
+    else currentWord = null;
+  }
+
+  if (lives <= 0) endGame('lives');
+}
+
+function endGame(reason) {
+  gameRunning = false;
+  clearInterval(countdownTimer);
+  clearTimeout(spawnTimer);
+  input.disabled = true;
+
+  const wpm = Math.round((typed / (GAME_DURATION - timeLeft)) * 60) || 0;
+
+  document.getElementById('go-title').textContent = reason === 'lives' ? 'Out of lives!' : "Time's up!";
+  document.getElementById('go-score').textContent  = score;
+  document.getElementById('go-typed').textContent  = typed;
+  document.getElementById('go-missed').textContent = missed;
+  document.getElementById('go-wpm').textContent    = wpm;
+
+  goScreen.style.display = 'flex';
+}
+
+input.addEventListener('input', () => {
+  if (!gameRunning || !currentWord) return;
+
+  const val = input.value.trimEnd();
+  const target = currentWord.dataset.word;
+
+  const progress = currentWord.querySelector('.progress');
+  const match = target.startsWith(val);
+
+  if (match && val.length > 0) {
+    progress.textContent = val;
+    const rest = target.slice(val.length);
+    currentWord.childNodes[1].textContent = rest;
+  } else if (!match) {
+    progress.textContent = '';
+    currentWord.childNodes[1].textContent = target;
+  }
+});
+
+input.addEventListener('keydown', (e) => {
+  if (!gameRunning) return;
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    const val = input.value.trim();
+    if (!currentWord) return;
+
+    if (val === currentWord.dataset.word) {
+      scoreWord(currentWord);
+      input.value = '';
+    } else {
+      input.classList.add('shake');
+      setTimeout(() => input.classList.remove('shake'), 320);
+    }
+  }
+});
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('restart-btn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
